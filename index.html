@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classic Turn-Based Battler</title>
+    <style>
+        body {
+            background-color: #111;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        #game-container {
+            width: 600px;
+            border: 3px solid #ddd;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.8);
+        }
+
+        /* Battle Arena */
+        #battle-screen {
+            height: 300px;
+            background: linear-gradient(to bottom, #2c3e50, #4ca1af);
+            position: relative;
+        }
+
+        .sprite {
+            position: absolute;
+            bottom: 30px;
+            font-size: 20px;
+            font-weight: bold;
+            text-align: center;
+            text-shadow: 2px 2px 2px #000;
+        }
+
+        /* Enemy positioned on the left */
+        #enemy {
+            left: 80px;
+            color: #ff6b6b;
+        }
+
+        /* Hero positioned on the right */
+        #hero {
+            right: 80px;
+            color: #48dbfb;
+        }
+
+        /* Classic Blue Gradient UI */
+        .ff-box {
+            background: linear-gradient(to bottom right, #00008b, #0000cd, #00008b);
+            border: 2px solid #fff;
+            border-radius: 5px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+            padding: 10px;
+        }
+
+        #ui-container {
+            display: flex;
+            height: 120px;
+            border-top: 2px solid #fff;
+        }
+
+        #command-menu {
+            width: 35%;
+            border-right: 2px solid #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        #command-menu ul {
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        #command-menu li {
+            padding: 8px 15px;
+            cursor: pointer;
+            position: relative;
+            font-weight: bold;
+        }
+
+        #command-menu li:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+
+        #command-menu li::before {
+            content: '▶';
+            position: absolute;
+            left: 0;
+            opacity: 0;
+        }
+
+        #command-menu li:hover::before {
+            opacity: 1;
+        }
+
+        #status-window {
+            width: 65%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding-left: 20px;
+            font-size: 18px;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            width: 80%;
+            margin-bottom: 5px;
+        }
+
+        #message-box {
+            height: 40px;
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            font-size: 16px;
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+        }
+
+        /* Simple Animations */
+        .attack-anim {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            50% { transform: translateX(10px); }
+            75% { transform: translateX(-10px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Battle Visuals -->
+        <div id="battle-screen">
+            <div id="enemy" class="sprite">
+                <div style="font-size: 40px;">🐲</div>
+                Behemoth
+            </div>
+            <div id="hero" class="sprite">
+                <div style="font-size: 40px;">🗡️</div>
+                Spiky-Haired Protagonist
+            </div>
+        </div>
+
+        <!-- Command & Status UI -->
+        <div id="ui-container" class="ff-box" style="border-radius: 0;">
+            <div id="command-menu">
+                <ul>
+                    <li onclick="playerAction('attack')">Attack</li>
+                    <li onclick="playerAction('magic')">Fire (8 MP)</li>
+                    <li onclick="playerAction('heal')">Potion (<span id="potion-count">3</span>)</li>
+                </ul>
+            </div>
+            <div id="status-window">
+                <div class="status-row">
+                    <span>NAME</span>
+                    <span>HP</span>
+                    <span>MP</span>
+                </div>
+                <div class="status-row" style="font-weight: bold;">
+                    <span>HERO</span>
+                    <span><span id="hero-hp">100</span>/100</span>
+                    <span><span id="hero-mp">30</span>/30</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Text Log -->
+        <div id="message-box" class="ff-box">
+            A wild Behemoth blocks your path!
+        </div>
+    </div>
+
+    <script>
+        // Game State
+        let hero = { hp: 100, maxHp: 100, mp: 30, maxMp: 30, potions: 3 };
+        let enemy = { name: "Behemoth", hp: 150, maxHp: 150, baseAttack: 12 };
+        let isPlayerTurn = true;
+        let isGameOver = false;
+
+        const messageBox = document.getElementById('message-box');
+        const heroHpEl = document.getElementById('hero-hp');
+        const heroMpEl = document.getElementById('hero-mp');
+        const potionCountEl = document.getElementById('potion-count');
+        const enemySprite = document.getElementById('enemy');
+        const heroSprite = document.getElementById('hero');
+
+        function updateUI() {
+            heroHpEl.innerText = hero.hp;
+            heroMpEl.innerText = hero.mp;
+            potionCountEl.innerText = hero.potions;
+        }
+
+        function showMessage(msg) {
+            messageBox.innerText = msg;
+        }
+
+        function triggerAnimation(target) {
+            target.classList.add('attack-anim');
+            setTimeout(() => target.classList.remove('attack-anim'), 300);
+        }
+
+        // Core Turn Logic
+        function playerAction(action) {
+            if (!isPlayerTurn || isGameOver) return;
+            isPlayerTurn = false;
+
+            if (action === 'attack') {
+                let dmg = Math.floor(Math.random() * 8) + 15; // 15-22 damage
+                enemy.hp -= dmg;
+                triggerAnimation(enemySprite);
+                showMessage(`Hero attacks! Dealt ${dmg} damage.`);
+                
+            } else if (action === 'magic') {
+                if (hero.mp >= 8) {
+                    hero.mp -= 8;
+                    let dmg = Math.floor(Math.random() * 10) + 25; // 25-34 damage
+                    enemy.hp -= dmg;
+                    triggerAnimation(enemySprite);
+                    showMessage(`Hero casts Fire! Dealt ${dmg} damage.`);
+                } else {
+                    showMessage(`Not enough MP!`);
+                    isPlayerTurn = true;
+                    return;
+                }
+                
+            } else if (action === 'heal') {
+                if (hero.potions > 0) {
+                    hero.potions--;
+                    let healAmount = 50;
+                    hero.hp = Math.min(hero.maxHp, hero.hp + healAmount);
+                    showMessage(`Hero used a Potion. Recovered ${healAmount} HP.`);
+                } else {
+                    showMessage(`Out of Potions!`);
+                    isPlayerTurn = true;
+                    return;
+                }
+            }
+
+            updateUI();
+            checkGameState();
+        }
+
+        function checkGameState() {
+            if (enemy.hp <= 0) {
+                isGameOver = true;
+                setTimeout(() => showMessage(`Victory! The ${enemy.name} was defeated.`), 1000);
+            } else {
+                // If enemy is alive, queue their turn
+                setTimeout(enemyTurn, 1500);
+            }
+        }
+
+        function enemyTurn() {
+            if (isGameOver) return;
+
+            let dmg = Math.floor(Math.random() * 5) + enemy.baseAttack; // 12-16 damage
+            hero.hp = Math.max(0, hero.hp - dmg);
+            
+            triggerAnimation(heroSprite);
+            showMessage(`${enemy.name} strikes back! Dealt ${dmg} damage.`);
+            updateUI();
+
+            if (hero.hp <= 0) {
+                isGameOver = true;
+                setTimeout(() => showMessage(`Defeated... Game Over.`), 1000);
+            } else {
+                // Pass turn back to player
+                setTimeout(() => {
+                    showMessage(`Command?`);
+                    isPlayerTurn = true;
+                }, 1500);
+            }
+        }
+    </script>
+</body>
+</html>
