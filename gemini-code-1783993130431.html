@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Classic Turn-Based RPG</title>
+    
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <style>
+        :root {
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        body {
+            background-color: var(--tg-theme-secondary-bg-color, #000);
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            width: 100%;
+            height: 100%;
+            max-width: 600px; /* Clamps layout if opened on a desktop browser */
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            background-color: #000;
+        }
+
+        /* Responsive Battle Arena */
+        #battle-screen {
+            flex-grow: 1;
+            background: linear-gradient(to bottom, #101c26, #3a6073);
+            position: relative;
+            display: flex;
+            justify-content: space-around;
+            align-items: flex-end;
+            padding-bottom: 40px;
+        }
+
+        .sprite {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+            text-align: center;
+            text-shadow: 2px 2px 2px #000;
+            transition: transform 0.1s;
+        }
+
+        .sprite-art {
+            font-size: 55px;
+            margin-bottom: 5px;
+        }
+
+        #enemy {
+            color: #ff6b6b;
+        }
+
+        #hero {
+            color: #48dbfb;
+        }
+
+        /* Classic Blue Gradient UI */
+        .ff-box {
+            background: linear-gradient(to bottom right, #00005a, #00009c, #00005a);
+            border: 2px solid #fff;
+            border-radius: 6px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+            margin: 4px;
+        }
+
+        #ui-container {
+            display: flex;
+            height: 140px;
+            min-height: 140px;
+        }
+
+        #command-menu {
+            width: 45%;
+            border-right: 2px solid #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            padding: 5px 0;
+        }
+
+        #command-menu ul {
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            justify-content: space-around;
+        }
+
+        #command-menu li {
+            padding: 8px 12px;
+            cursor: pointer;
+            position: relative;
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #command-menu li::before {
+            content: '▶';
+            margin-right: 8px;
+            opacity: 0;
+        }
+
+        #command-menu li.active::before {
+            opacity: 1;
+        }
+
+        #status-window {
+            width: 55%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding-left: 15px;
+            font-size: 14px;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            width: 90%;
+            margin-bottom: 5px;
+        }
+
+        /* Text Log Box at bottom */
+        #message-box {
+            height: 55px;
+            min-height: 55px;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            font-size: 13px;
+            line-height: 1.3;
+            margin-bottom: calc(4px + var(--safe-bottom)); /* Accounts for home indicator bar on iPhone */
+        }
+
+        /* Animations */
+        .attack-anim {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-15px); }
+            50% { transform: translateX(15px); }
+            75% { transform: translateX(-15px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="battle-screen">
+            <div id="enemy" class="sprite">
+                <div class="sprite-art">🐲</div>
+                Behemoth
+            </div>
+            <div id="hero" class="sprite">
+                <div class="sprite-art">🗡️</div>
+                <span id="hero-display-name">Hero</span>
+            </div>
+        </div>
+
+        <div id="ui-container" class="ff-box">
+            <div id="command-menu">
+                <ul>
+                    <li id="btn-attack" onclick="selectAction('attack')">Attack</li>
+                    <li id="btn-magic" onclick="selectAction('magic')">Fire (8 MP)</li>
+                    <li id="btn-heal" onclick="selectAction('heal')">Potion (<span id="potion-count">3</span>)</li>
+                </ul>
+            </div>
+            <div id="status-window">
+                <div class="status-row" style="color: #aaa; font-size: 12px;">
+                    <span>NAME</span>
+                    <span>HP</span>
+                    <span>MP</span>
+                </div>
+                <div class="status-row" style="font-weight: bold;">
+                    <span id="hero-status-name" style="max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">HERO</span>
+                    <span><span id="hero-hp">100</span>/100</span>
+                    <span><span id="hero-mp">30</span>/30</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="message-box" class="ff-box">
+            A wild Behemoth blocks your path!
+        </div>
+    </div>
+
+    <script>
+        // Telegram Setup
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand(); // Auto-expand WebApp window to full mobile viewport height
+
+        // Fetch User's First Name from Telegram
+        let username = "Hero";
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            username = tg.initDataUnsafe.user.first_name;
+        }
+
+        // Apply Telegram User Name to UI
+        document.getElementById('hero-display-name').innerText = username;
+        document.getElementById('hero-status-name').innerText = username.toUpperCase();
+
+        // Game State
+        let hero = { hp: 100, maxHp: 100, mp: 30, maxMp: 30, potions: 3 };
+        let enemy = { name: "Behemoth", hp: 150, maxHp: 150, baseAttack: 12 };
+        let isPlayerTurn = true;
+        let isGameOver = false;
+
+        // Elements
+        const messageBox = document.getElementById('message-box');
+        const heroHpEl = document.getElementById('hero-hp');
+        const heroMpEl = document.getElementById('hero-mp');
+        const potionCountEl = document.getElementById('potion-count');
+        const enemySprite = document.getElementById('enemy');
+        const heroSprite = document.getElementById('hero');
+
+        function updateUI() {
+            heroHpEl.innerText = hero.hp;
+            heroMpEl.innerText = hero.mp;
+            potionCountEl.innerText = hero.potions;
+        }
+
+        function showMessage(msg) {
+            messageBox.innerText = msg;
+        }
+
+        function triggerAnimation(target) {
+            target.classList.add('attack-anim');
+            setTimeout(() => target.classList.remove('attack-anim'), 300);
+        }
+
+        // Soft vibration for selections, heavy for attacks
+        function triggerVibration(type) {
+            if (tg.HapticFeedback) {
+                if (type === 'hit') {
+                    tg.HapticFeedback.impactOccurred('heavy');
+                } else if (type === 'button') {
+                    tg.HapticFeedback.impactOccurred('light');
+                } else if (type === 'victory') {
+                    tg.HapticFeedback.notificationOccurred('success');
+                } else if (type === 'defeat') {
+                    tg.HapticFeedback.notificationOccurred('error');
+                }
+            }
+        }
+
+        // Command Selection
+        function selectAction(action) {
+            if (!isPlayerTurn || isGameOver) return;
+            
+            // Add visual active indicator
+            document.querySelectorAll('#command-menu li').forEach(li => li.classList.remove('active'));
+            const btn = document.getElementById(`btn-${action}`);
+            if (btn) btn.classList.add('active');
+
+            triggerVibration('button');
+            isPlayerTurn = false;
+
+            setTimeout(() => {
+                executePlayerAction(action);
+            }, 150);
+        }
+
+        function executePlayerAction(action) {
+            if (action === 'attack') {
+                let dmg = Math.floor(Math.random() * 8) + 15; // 15-22 damage
+                enemy.hp -= dmg;
+                triggerAnimation(enemySprite);
+                triggerVibration('hit');
+                showMessage(`${username} attacks! Dealt ${dmg} damage to ${enemy.name}.`);
+                
+            } else if (action === 'magic') {
+                if (hero.mp >= 8) {
+                    hero.mp -= 8;
+                    let dmg = Math.floor(Math.random() * 10) + 25; // 25-34 damage
+                    enemy.hp -= dmg;
+                    triggerAnimation(enemySprite);
+                    triggerVibration('hit');
+                    showMessage(`${username} casts Fire! Melted ${enemy.name} for ${dmg} damage.`);
+                } else {
+                    showMessage(`Not enough MP!`);
+                    isPlayerTurn = true;
+                    return;
+                }
+                
+            } else if (action === 'heal') {
+                if (hero.potions > 0) {
+                    hero.potions--;
+                    let healAmount = 50;
+                    hero.hp = Math.min(hero.maxHp, hero.hp + healAmount);
+                    showMessage(`${username} drank Potion. Recovered ${healAmount} HP.`);
+                } else {
+                    showMessage(`Out of Potions!`);
+                    isPlayerTurn = true;
+                    return;
+                }
+            }
+
+            updateUI();
+            checkGameState();
+        }
+
+        function checkGameState() {
+            if (enemy.hp <= 0) {
+                isGameOver = true;
+                triggerVibration('victory');
+                setTimeout(() => showMessage(`Victory! The ${enemy.name} was defeated.`), 1000);
+            } else {
+                setTimeout(enemyTurn, 1500);
+            }
+        }
+
+        function enemyTurn() {
+            if (isGameOver) return;
+            
+            // Remove selection arrows
+            document.querySelectorAll('#command-menu li').forEach(li => li.classList.remove('active'));
+
+            let dmg = Math.floor(Math.random() * 5) + enemy.baseAttack; // 12-16 damage
+            hero.hp = Math.max(0, hero.hp - dmg);
+            
+            triggerAnimation(heroSprite);
+            triggerVibration('hit');
+            showMessage(`${enemy.name} strikes back! Dealt ${dmg} damage to ${username}.`);
+            updateUI();
+
+            if (hero.hp <= 0) {
+                isGameOver = true;
+                triggerVibration('defeat');
+                setTimeout(() => showMessage(`Defeated... Game Over.`), 1000);
+            } else {
+                setTimeout(() => {
+                    showMessage(`What will ${username} do?`);
+                    isPlayerTurn = true;
+                }, 1500);
+            }
+        }
+    </script>
+</body>
+</html>
